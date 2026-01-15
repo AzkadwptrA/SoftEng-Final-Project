@@ -1,0 +1,252 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ESP32 Pet Feeder — Control Panel</title>
+  <style>
+    :root{--bg:#0f1724;--card:#0b1220;--accent:#56b6f1;--muted:#9aa7bf;--glass:rgba(255,255,255,0.03)}
+    html,body{height:100%;margin:0;font-family:Inter,system-ui,Segoe UI,Roboto,"Helvetica Neue",Arial;color:#e6eef8;background:linear-gradient(180deg,#071025 0%,#071827 100%);}
+    .wrap{max-width:980px;margin:28px auto;padding:20px}
+    header{display:flex;align-items:center;gap:16px}
+    h1{margin:0;font-size:1.4rem}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:18px;margin-top:18px}
+    .card{background:var(--card);padding:14px;border-radius:12px;box-shadow:0 6px 18px rgba(2,6,23,0.6);}
+    label{font-size:0.86rem;color:var(--muted)}
+    input,select,button{font:inherit}
+    .row{display:flex;gap:10px;align-items:center}
+    .input{width:100%;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit}
+    .btn{padding:8px 12px;border-radius:8px;border:none;background:var(--accent);color:#062033;cursor:pointer}
+    .danger{background:#ff6b6b;color:white}
+    .small{font-size:0.85rem}
+    .schedules{max-height:360px;overflow:auto;margin-top:10px}
+    .sched-item{display:flex;justify-content:space-between;padding:8px;border-radius:8px;background:rgba(255,255,255,0.02);margin-bottom:8px}
+    .days{font-size:0.78rem;color:var(--muted)}
+    .controls{display:flex;gap:8px}
+    .slider{width:100%}
+    footer{margin-top:18px;text-align:center;color:var(--muted);font-size:0.82rem}
+    .hint{font-size:0.82rem;color:var(--muted);margin-top:8px}
+    @media (max-width:900px){.grid{grid-template-columns:1fr;}.card{padding:12px}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>ESP32 Pet Feeder — Control Panel</h1>
+      <div class="hint">Simple scheduler + portion control</div>
+    </header>
+
+    <div class="grid">
+      <section class="card" id="left">
+        <h2 class="small">Schedules</h2>
+        <div class="hint">Add repeating times when the feeder should dispense food.</div>
+
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center">
+          <input type="time" id="timeInput" class="input" value="07:00">
+          <input type="number" id="durationInput" class="input" min="100" max="60000" step="100" style="width:140px" value="1500"> <span class="small">ms</span>
+          <button id="addBtn" class="btn">Add</button>
+        </div>
+
+        <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+          <label class="small">Repeat</label>
+          <div id="dayChecks" style="display:flex;gap:6px;align-items:center">
+            <label><input type="checkbox" data-day="mon">Mon</label>
+            <label><input type="checkbox" data-day="tue">Tue</label>
+            <label><input type="checkbox" data-day="wed">Wed</label>
+            <label><input type="checkbox" data-day="thu">Thu</label>
+            <label><input type="checkbox" data-day="fri">Fri</label>
+            <label><input type="checkbox" data-day="sat">Sat</label>
+            <label><input type="checkbox" data-day="sun">Sun</label>
+            <button id="allDays" class="small btn" style="padding:6px">All</button>
+          </div>
+        </div>
+
+        <div class="schedules" id="schedulesList"></div>
+
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="saveSchedules" class="btn">Save to device</button>
+          <button id="loadSchedules" class="small" style="background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px;border-radius:8px">Reload from device</button>
+        </div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+
+        <h3 class="small">Manual dispense</h3>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="range" id="manualRange" min="100" max="10000" step="50" value="1500" class="slider">
+          <span id="manualValue">1500 ms</span>
+        </div>
+        <div style="display:flex;gap:8px;margin-top:8px">
+          <button id="dispenseBtn" class="btn">Dispense</button>
+          <button id="calibrateBtn" class="small" style="background:transparent;border:1px solid rgba(255,255,255,0.04);padding:8px;border-radius:8px">Calibrate grams</button>
+        </div>
+
+        <div class="hint" style="margin-top:10px">Tip: adjust duration (ms) to control portion size. Use calibration to convert to grams.</div>
+
+      </section>
+
+      <aside class="card">
+        <h2 class="small">Portion control</h2>
+        <div class="hint">Set how many grams correspond to 1000 ms of motor run-time.</div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+          <input type="number" id="gramsPerSec" class="input" value="8" min="0.1" step="0.1" style="width:120px">
+          <div class="small">grams / 1000 ms</div>
+        </div>
+
+        <div style="margin-top:12px">
+          <label class="small">Preview portion</label>
+          <div style="display:flex;gap:8px;margin-top:8px;align-items:center">
+            <input type="number" id="previewMs" class="input" value="1500" style="width:120px">
+            <div id="previewGrams" class="small">~12 g</div>
+          </div>
+        </div>
+
+        <hr style="margin:12px 0;border:none;border-top:1px solid rgba(255,255,255,0.03)">
+
+        <h3 class="small">Device</h3>
+        <div class="hint">IP / hostname of your ESP32 (example: 192.168.4.1)</div>
+        <input id="deviceHost" class="input" placeholder="http://192.168.4.1" value="/api">
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button id="pingBtn" class="btn">Ping</button>
+          <div id="pingResult" class="small" style="align-self:center;color:var(--muted)"></div>
+        </div>
+
+        <div style="margin-top:12px">
+          <button id="exportBtn" class="small" style="width:100%">Export local copy</button>
+        </div>
+
+      </aside>
+    </div>
+
+    <footer>Designed for ESP32. Expects simple JSON endpoints (see docs in code).</footer>
+  </div>
+
+<script>
+// Simple scheduler + UI logic
+const schedulesKey = 'feeder_schedules_v1';
+let schedules = [];
+
+function uid() { return Math.random().toString(36).slice(2,9); }
+
+function loadLocal() {
+  try{ const raw = localStorage.getItem(schedulesKey); schedules = raw?JSON.parse(raw):[] }catch(e){schedules=[]}
+}
+function saveLocal(){ localStorage.setItem(schedulesKey, JSON.stringify(schedules)); renderSchedules(); }
+
+function renderSchedules(){
+  const el = document.getElementById('schedulesList'); el.innerHTML = '';
+  if(!schedules.length){ el.innerHTML = '<div class="hint">No schedules yet.</div>'; return }
+  schedules.forEach(s=>{
+    const item = document.createElement('div'); item.className='sched-item';
+    const left = document.createElement('div');
+    left.innerHTML = `<div><strong>${s.time}</strong> — ${s.duration_ms} ms</div><div class="days">${s.days.length? s.days.join(', '):'One-time'}</div>`;
+    const right = document.createElement('div'); right.className='controls';
+    const edit = document.createElement('button'); edit.className='small'; edit.textContent='Edit'; edit.onclick=()=> editSched(s.id);
+    const del = document.createElement('button'); del.className='small danger'; del.textContent='Delete'; del.onclick=()=>{ if(confirm('Delete schedule?')){ schedules=schedules.filter(x=>x.id!==s.id); saveLocal(); }}
+    right.append(edit,del);
+    item.append(left,right); el.appendChild(item);
+  })
+}
+
+function addSchedule(){
+  const time = document.getElementById('timeInput').value;
+  const duration = parseInt(document.getElementById('durationInput').value,10)||1000;
+  const dayBoxes = document.querySelectorAll('#dayChecks input[type=checkbox]');
+  const days = [];
+  dayBoxes.forEach(b=>{ if(b.checked) days.push(b.dataset.day); });
+  const s = {id:uid(), time, duration_ms:duration, days};
+  schedules.push(s); saveLocal();
+}
+
+function editSched(id){
+  const s = schedules.find(x=>x.id===id); if(!s) return;
+  document.getElementById('timeInput').value = s.time;
+  document.getElementById('durationInput').value = s.duration_ms;
+  // set day checkboxes
+  document.querySelectorAll('#dayChecks input[type=checkbox]').forEach(b=> b.checked = s.days.includes(b.dataset.day));
+  // remove original
+  schedules = schedules.filter(x=>x.id!==id); saveLocal();
+}
+
+// Save schedules to device
+async function pushSchedules(){
+  const host = document.getElementById('deviceHost').value || '/api';
+  try{
+    const res = await fetch(host + '/schedules', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({schedules})});
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    alert('Schedules saved to device');
+  }catch(e){ alert('Failed to save schedules: ' + e.message) }
+}
+
+// Load schedules from device
+async function pullSchedules(){
+  const host = document.getElementById('deviceHost').value || '/api';
+  try{
+    const res = await fetch(host + '/schedules');
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    const json = await res.json(); schedules = json.schedules || []; saveLocal();
+  }catch(e){ alert('Failed to load: ' + e.message) }
+}
+
+// Manual dispense
+async function manualDispense(ms){
+  const host = document.getElementById('deviceHost').value || '/api';
+  try{
+    const res = await fetch(host + '/dispense', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({duration_ms: ms})});
+    if(!res.ok) throw new Error('HTTP ' + res.status);
+    alert('Dispense triggered');
+  }catch(e){ alert('Dispense failed: ' + e.message) }
+}
+
+// Ping device
+async function ping(){
+  const host = document.getElementById('deviceHost').value || '/api';
+  const el = document.getElementById('pingResult'); el.textContent='pinging...';
+  try{
+    const res = await fetch(host + '/ping');
+    el.textContent = res.ok? 'online' : 'offline';
+  }catch(e){ el.textContent = 'no response' }
+}
+
+// Export local schedules as JSON file
+function exportLocal(){
+  const blob = new Blob([JSON.stringify({schedules},null,2)],{type:'application/json'});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a'); a.href=url; a.download='feeder_schedules.json'; a.click(); URL.revokeObjectURL(url);
+}
+
+// Preview grams
+function preview() {
+  const g = parseFloat(document.getElementById('gramsPerSec').value)||0;
+  const ms = parseInt(document.getElementById('previewMs').value)||0;
+  const grams = (g/1000)*ms; document.getElementById('previewGrams').textContent = `~${Math.round(grams*10)/10} g`;
+}
+
+// init
+loadLocal(); renderSchedules(); preview();
+
+// DOM hooks
+document.getElementById('addBtn').addEventListener('click', addSchedule);
+document.getElementById('saveSchedules').addEventListener('click', pushSchedules);
+document.getElementById('loadSchedules').addEventListener('click', pullSchedules);
+document.getElementById('manualRange').addEventListener('input', e=>{ document.getElementById('manualValue').textContent = e.target.value + ' ms'; document.getElementById('previewMs').value = e.target.value; preview(); });
+document.getElementById('dispenseBtn').addEventListener('click', ()=> manualDispense(parseInt(document.getElementById('manualRange').value)));
+document.getElementById('pingBtn').addEventListener('click', ping);
+document.getElementById('exportBtn').addEventListener('click', exportLocal);
+document.getElementById('gramsPerSec').addEventListener('input', preview);
+document.getElementById('previewMs').addEventListener('input', preview);
+document.getElementById('allDays').addEventListener('click', ()=>{ const boxes = document.querySelectorAll('#dayChecks input[type=checkbox]'); boxes.forEach(b=>b.checked=true); });
+
+// Basic scheduler runner (UI-only) — the device should run schedules; this helps simulate if you want.
+setInterval(()=>{
+  // This code does not run the motor; it's only to demonstrate next trigger in the UI (could be extended)
+}, 60000);
+
+// Endpoints expected on device (for developer):
+// GET  /schedules           -> { schedules: [ {id,time,duration_ms,days[]} ] }
+// POST /schedules (body)   -> accept JSON same format and persist
+// POST /dispense (body)    -> { duration_ms: number } to trigger motor
+// GET  /ping               -> simple 200 OK for connectivity
+
+</script>
+</body>
+</html>
